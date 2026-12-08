@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      Ignacio Perez — landing page
-     VERSION: v28
+     VERSION: v29
      v15  breathing orbits (overlapping, non-harmonic) => fusion
      v16  global scale unit --u driving the whole system
      v17  exaggerated masses + dual-axis fitting
@@ -33,12 +33,15 @@
              holds each body at its true timestamp position.
           2. 100vh -> 100dvh, so iOS Safari does not hide the footer
              links behind the address bar.
+     v29  Reduced motion is now a choice, not a freeze. MOTION at
+          the top of the script: 'slow' (default, 4x slower),
+          'pause' (still figure), 'ignore' (run as normal).
      ============================================================ -->
 <html lang="en" data-mode="night">
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="version" content="28">
+    <meta name="version" content="29">
     <title>Ignacio Perez | Interaction Designer</title>
     <meta name="description" content="Ignacio Perez, interaction designer in Lausanne, Switzerland. Interaction systems, design and code.">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -178,11 +181,13 @@
         .orbit-mi { animation: spin var(--p-mi, 240s) linear infinite; animation-delay: var(--d-mi, 0s); }
         .orbit-s  { animation: spin var(--p-s,   60s) linear infinite; animation-delay: var(--d-s,  0s); }
 
-        .arm-mo { animation: br-mo  97s ease-in-out infinite; }
-        .arm-d  { animation: br-d  131s ease-in-out infinite; }
-        .arm-h  { animation: br-h   71s ease-in-out infinite; }
-        .arm-mi { animation: br-mi  53s ease-in-out infinite; }
-        .arm-s  { animation: br-s   37s ease-in-out infinite; }
+        /* --rm scales every breath; JS sets it when the visitor asks for
+           reduced motion (see MOTION in the script). */
+        .arm-mo { animation: br-mo calc( 97s * var(--rm, 1)) ease-in-out infinite; }
+        .arm-d  { animation: br-d  calc(131s * var(--rm, 1)) ease-in-out infinite; }
+        .arm-h  { animation: br-h  calc( 71s * var(--rm, 1)) ease-in-out infinite; }
+        .arm-mi { animation: br-mi calc( 53s * var(--rm, 1)) ease-in-out infinite; }
+        .arm-s  { animation: br-s  calc( 37s * var(--rm, 1)) ease-in-out infinite; }
 
         @keyframes br-mo { 0%,100% { transform: translateX(calc(var(--u) * var(--rs, 1) * 4));  } 50% { transform: translateX(calc(var(--u) * var(--rs, 1) * 13)); } }
         @keyframes br-d  { 0%,100% { transform: translateX(calc(var(--u) * var(--rs, 1) * 18)); } 50% { transform: translateX(calc(var(--u) * var(--rs, 1) * 8));  } }
@@ -195,13 +200,11 @@
             from { transform: rotate(-90deg); }
             to   { transform: rotate(270deg); }
         }
-        /* Pause, do not remove. `animation: none` would drop the arm's
-           translateX, which IS the orbit radius, collapsing every body onto
-           the core. Paused keeps each one at its negative-delay position,
-           so a still figure still encodes the real timestamp. */
-        @media (prefers-reduced-motion: reduce) {
-            .orbit, .arm { animation-play-state: paused; }
-        }
+        /* Reduced motion is handled in JS (MOTION), because the response
+           depends on the setting. Never `animation: none` here: the arm's
+           translateX IS the orbit radius, so removing it collapses every
+           body onto the core. Pausing keeps each at its true position. */
+        :root.rm-pause .orbit, :root.rm-pause .arm { animation-play-state: paused; }
         /* nothing to look at in a background tab — stop burning frames */
         :root.paused .orbit, :root.paused .arm { animation-play-state: paused; }
 
@@ -616,6 +619,28 @@
                --------------------------------------------------------------- */
             const HOUR_12 = true;
             const LIVELY  = false;
+
+            /* ---------------------------------------------------------------
+               MOTION — what to do when the visitor has asked their OS for
+               reduced motion. The setting exists for vestibular discomfort,
+               which comes from fast, large-field, parallax or zooming motion.
+               This page has none of that: no scroll, no flashing, and the
+               fastest body takes a full minute per revolution. So the default
+               slows the piece rather than stopping it.
+                 'slow'   RM_FACTOR times slower, still alive  (default)
+                 'pause'  a still figure, holding the real timestamp
+                 'ignore' run exactly as for everyone else
+               --------------------------------------------------------------- */
+            const MOTION    = 'slow';
+            const RM_FACTOR = 4;
+
+            const wantsLessMotion = (() => {
+                try { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+                catch (e) { return false; }
+            })();
+            const MOT = (wantsLessMotion && MOTION === 'slow') ? RM_FACTOR : 1;
+            if (wantsLessMotion && MOTION === 'pause') html.classList.add('rm-pause');
+            S.setProperty('--rm', String(MOT));
             const VIS = { mo: 900, d: 600, h: 420, mi: 240, s: 60 };
 
             /* =============================================================
@@ -706,8 +731,10 @@
                 ['mo', 'd', 'h', 'mi', 's'].forEach(k => {
                     const period = LIVELY ? VIS[k] : TRUE[k];
                     const frac   = (EL[k] % TRUE[k]) / TRUE[k];
-                    S.setProperty('--p-' + k, period + 's');
-                    S.setProperty('--d-' + k, '-' + (frac * period).toFixed(3) + 's');
+                    /* MOT scales period and delay together, so a slowed
+                       figure still starts at the correct angle. */
+                    S.setProperty('--p-' + k, (period * MOT) + 's');
+                    S.setProperty('--d-' + k, '-' + (frac * period * MOT).toFixed(3) + 's');
                 });
             }
 
