@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      Ignacio Perez — landing page
-     VERSION: v29
+     VERSION: v30
      v15  breathing orbits (overlapping, non-harmonic) => fusion
      v16  global scale unit --u driving the whole system
      v17  exaggerated masses + dual-axis fitting
@@ -33,15 +33,19 @@
              holds each body at its true timestamp position.
           2. 100vh -> 100dvh, so iOS Safari does not hide the footer
              links behind the address bar.
-     v29  Reduced motion is now a choice, not a freeze. MOTION at
-          the top of the script: 'slow' (default, 4x slower),
-          'pause' (still figure), 'ignore' (run as normal).
+     v29  Reduced motion is a choice: MOTION = slow | pause | ignore
+     v30  GOO = 'svg' | 'css'. The SVG filter is the one thing most
+          likely to be dropped by WebKit, which would show as hard
+          edged circles that never merge. The CSS route (blur +
+          contrast) is far better supported and GPU friendly; it
+          crushes tone toward the extremes, so a warmth chain is
+          applied after it. Switch with setGoo() to compare.
      ============================================================ -->
 <html lang="en" data-mode="night">
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="version" content="29">
+    <meta name="version" content="30">
     <title>Ignacio Perez | Interaction Designer</title>
     <meta name="description" content="Ignacio Perez, interaction designer in Lausanne, Switzerland. Interaction systems, design and code.">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -142,6 +146,20 @@
             z-index: 1;
             pointer-events: none;
             filter: url(#goo);
+        }
+
+        /* CSS route: blur spreads the balls, contrast snaps the soft edge
+           back to a hard one, which fuses overlapping shapes. Widely
+           supported and GPU friendly, unlike an SVG filter reference.
+           Contrast drives tone to the extremes, so the stage covers the
+           whole viewport (no visible rectangle) and --goo-post puts some
+           warmth back. */
+        :root.goo-css .stage {
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            background: var(--ground);
+            filter: blur(calc(var(--u) * 1.15)) contrast(20) var(--goo-post, sepia(0.22) saturate(0.8));
         }
 
         /* Every ball is ONE fixed size (--base units) and is resized with
@@ -633,6 +651,26 @@
                --------------------------------------------------------------- */
             const MOTION    = 'slow';
             const RM_FACTOR = 4;
+
+            /* ---------------------------------------------------------------
+               GOO — how the blobs are fused.
+                 'svg'  feGaussianBlur + feColorMatrix. Keeps the palette
+                        exactly, but WebKit can drop a CSS-referenced SVG
+                        filter, which shows as hard edged circles.
+                 'css'  blur() + contrast(). Much better supported and
+                        cheaper, tone pushed toward the extremes.
+               setGoo('css') / setGoo('svg') from the console to compare.
+               --------------------------------------------------------------- */
+            const GOO = 'svg';
+            window.setGoo = mode => {
+                html.classList.toggle('goo-css', mode === 'css');
+                return mode === 'css' ? 'css' : 'svg';
+            };
+            /* ?goo=css / ?goo=svg overrides it, so the two can be compared
+               on a phone, where there is no console. */
+            let gooParam = null;
+            try { gooParam = new URLSearchParams(location.search).get('goo'); } catch (e) {}
+            setGoo(gooParam === 'css' || gooParam === 'svg' ? gooParam : GOO);
 
             const wantsLessMotion = (() => {
                 try { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
