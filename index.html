@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      Ignacio Perez — landing page
-     VERSION: v30
+     VERSION: v31
      v15  breathing orbits (overlapping, non-harmonic) => fusion
      v16  global scale unit --u driving the whole system
      v17  exaggerated masses + dual-axis fitting
@@ -40,12 +40,15 @@
           contrast) is far better supported and GPU friendly; it
           crushes tone toward the extremes, so a warmth chain is
           applied after it. Switch with setGoo() to compare.
+     v31  Confirmed on an iPhone: WebKit drops the SVG filter and the
+          balls never fuse. CSS route is now the default. ?goo=svg
+          still reaches the old one.
      ============================================================ -->
 <html lang="en" data-mode="night">
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="version" content="30">
+    <meta name="version" content="31">
     <title>Ignacio Perez | Interaction Designer</title>
     <meta name="description" content="Ignacio Perez, interaction designer in Lausanne, Switzerland. Interaction systems, design and code.">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -654,14 +657,16 @@
 
             /* ---------------------------------------------------------------
                GOO — how the blobs are fused.
+                 'css'  blur() + contrast(). The default. Well supported,
+                        GPU friendly, tone pushed toward the extremes so
+                        --goo-post puts some warmth back.
                  'svg'  feGaussianBlur + feColorMatrix. Keeps the palette
-                        exactly, but WebKit can drop a CSS-referenced SVG
-                        filter, which shows as hard edged circles.
-                 'css'  blur() + contrast(). Much better supported and
-                        cheaper, tone pushed toward the extremes.
-               setGoo('css') / setGoo('svg') from the console to compare.
+                        exactly, but Safari / WebKit DROPS it: the balls
+                        render as hard edged circles that never fuse.
+                        Confirmed on an iPhone, so do not ship this.
+               setGoo('css'|'svg'), or ?goo=css / ?goo=svg, to compare.
                --------------------------------------------------------------- */
-            const GOO = 'svg';
+            const GOO = 'css';
             window.setGoo = mode => {
                 html.classList.toggle('goo-css', mode === 'css');
                 return mode === 'css' ? 'css' : 'svg';
