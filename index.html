@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<!-- ============================================================
+     Ignacio Perez — landing page
+     VERSION: v27
+     v15  breathing orbits (overlapping, non-harmonic) => fusion
+     v16  global scale unit --u driving the whole system
+     v17  exaggerated masses + dual-axis fitting
+     v18  CIRCLES restored, system scaled up, INFO PANEL + micro CV
+          (placeholders marked "to complete" — not invented)
+     v19  TEST MODE: date/time sliders behind the Konami code
+     v20  PERFORMANCE: sizes animate via transform:scale (no more
+          layout thrash), stage box cut to the real content reach,
+          tighter filter region, lighter grain, paused when the tab
+          is hidden. 12 o'clock is now at the top.
+     v21  REBALANCE: month back on the shared unit ladder
+     v22  DIAL IS NOW TRUE. Hour reads on a 12-hour dial (was 24h,
+          so 12 sat at the bottom). Rotation runs at real clock
+          rates, so every body always points at its own value —
+          LIVELY spin decoupled them from the time after load.
+          Constant motion now comes from the breathing orbits.
+     v23  ORBIT MODE toggle: rings (concentric, true dial) /
+          hybrid (minute+second nested) / planetary (full chain,
+          epicyclic). Switch live in the test panel or setOrbit().
+     v24  fix: build() ran before the MODES const (temporal dead zone)
+     v25  Fragment Mono, real links, per-mode stage box
+     v26  tagline cut, Practice kept, LinkedIn added
+     v27  Fragment Mono self-hosted from ./fonts/ (OFL). No Google
+          Fonts request, so no visitor IP leaves the site. Ready to
+          drop on GitHub Pages as index.html.
+     ============================================================ -->
+<html lang="en" data-mode="night">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="version" content="27">
+    <title>Ignacio Perez | Interaction Designer</title>
+    <meta name="description" content="Ignacio Perez, interaction designer in Lausanne, Switzerland. Interaction systems, design and code.">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Fragment Mono, self-hosted (SIL OFL 1.1, see fonts/LICENSE-FragmentMono.txt).
+         Served from this origin: no third-party request, no visitor IP handed
+         to Google. Single weight 400 - the face has no other. -->
+    <link rel="preload" href="fonts/fragment-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+
+    <style>
+        @font-face {
+            font-family: 'Fragment Mono';
+            font-style: normal;
+            font-weight: 400;
+            font-display: swap;
+            src: url('fonts/fragment-mono-latin-400-normal.woff2') format('woff2');
+            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6,
+                U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC,
+                U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+        }
+        /* only fetched when a glyph needs it, such as a timezone city name */
+        @font-face {
+            font-family: 'Fragment Mono';
+            font-style: normal;
+            font-weight: 400;
+            font-display: swap;
+            src: url('fonts/fragment-mono-latin-ext-400-normal.woff2') format('woff2');
+            unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
+                U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+                U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+                U+A720-A7FF;
+        }
+
+        :root {
+            --font: 'Fragment Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+            --fs: clamp(11px, 1.5vh, 12.5px);
+            --tracking: 0.04em;
+
+            --u: 1vmin;        /* global unit — JS derives it from the viewport */
+
+            --base: 20;        /* every ball's fixed diameter, in units */
+            --k-y:  0.80;      /* scale factors — JS rewrites each tick */
+            --k-mo: 0.70;
+            --k-d:  0.65;
+            --k-h:  0.60;
+            --k-mi: 0.50;
+            --k-s:  0.45;
+        }
+
+        :root[data-mode="day"] {
+            --ground: #dedcd7;
+            --ink:    #161513;
+            --halo:   rgba(222,220,215,0.92);
+            --panel:  rgba(222,220,215,0.93);
+            --rule:   rgba(22,21,19,0.22);
+            --blob:   #1c1b19;
+            --grain:  0.30;
+        }
+        :root[data-mode="night"] {
+            --ground: #0e0e10;
+            --ink:    #eceae6;
+            --halo:   rgba(14,14,16,0.9);
+            --panel:  rgba(14,14,16,0.92);
+            --rule:   rgba(236,234,230,0.22);
+            --blob:   #e8e6e1;
+            --grain:  0.22;
+        }
+
+        * { box-sizing: border-box; }
+        html, body { margin: 0; }
+
+        body {
+            font-family: var(--font);
+            font-size: var(--fs);
+            font-weight: 400;
+            letter-spacing: var(--tracking);
+            width: 100vw; height: 100vh;
+            overflow: hidden;
+            background: var(--ground);
+            color: var(--ink);
+            transition: background-color 0.6s ease, color 0.6s ease;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* ---- Metaball stage — perfect circles, no stretch ---------------- */
+        .stage {
+            position: fixed;
+            top: 50%; left: 50%;
+            /* --stage is set per orbit mode in build(): the goo filter is
+               the expensive part, so the box tracks each mode's real
+               reach instead of one worst-case size for all three.      */
+            width:  calc(var(--u) * var(--stage, 80));
+            height: calc(var(--u) * var(--stage, 80));
+            transform: translate(-50%, -50%);
+            z-index: 1;
+            pointer-events: none;
+            filter: url(#goo);
+        }
+
+        /* Every ball is ONE fixed size (--base units) and is resized with
+           transform:scale(). Animating width/height re-ran layout + the goo
+           filter every frame; scale is a compositor transform instead.      */
+        .ball {
+            position: absolute;
+            left: 0; top: 0;
+            width:  calc(var(--u) * var(--base));
+            height: calc(var(--u) * var(--base));
+            border-radius: 50%;
+            background: var(--blob);
+            transform: translate(-50%, -50%) scale(var(--k, 1));
+            transition: transform 1.2s cubic-bezier(.4,0,.2,1);
+        }
+
+        .core { left: 50%; top: 50%; --k: var(--k-y); }
+        .b-mo { --k: var(--k-mo); }
+        .b-d  { --k: var(--k-d);  }
+        .b-h  { --k: var(--k-h);  }
+        .b-mi { --k: var(--k-mi); }
+        .b-s  { --k: var(--k-s);  }
+
+        /* no will-change here: the subtree is rasterised as one filtered
+           layer anyway, so promoting children only costs memory.          */
+        .orbit {
+            position: absolute;
+            left: 50%; top: 50%;
+            width: 0; height: 0;
+            transform-origin: 0 0;
+        }
+        .arm { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+
+        .orbit-mo { animation: spin var(--p-mo, 900s) linear infinite; animation-delay: var(--d-mo, 0s); }
+        .orbit-d  { animation: spin var(--p-d,  600s) linear infinite; animation-delay: var(--d-d,  0s); }
+        .orbit-h  { animation: spin var(--p-h,  420s) linear infinite; animation-delay: var(--d-h,  0s); }
+        .orbit-mi { animation: spin var(--p-mi, 240s) linear infinite; animation-delay: var(--d-mi, 0s); }
+        .orbit-s  { animation: spin var(--p-s,   60s) linear infinite; animation-delay: var(--d-s,  0s); }
+
+        .arm-mo { animation: br-mo  97s ease-in-out infinite; }
+        .arm-d  { animation: br-d  131s ease-in-out infinite; }
+        .arm-h  { animation: br-h   71s ease-in-out infinite; }
+        .arm-mi { animation: br-mi  53s ease-in-out infinite; }
+        .arm-s  { animation: br-s   37s ease-in-out infinite; }
+
+        @keyframes br-mo { 0%,100% { transform: translateX(calc(var(--u) * var(--rs, 1) * 4));  } 50% { transform: translateX(calc(var(--u) * var(--rs, 1) * 13)); } }
+        @keyframes br-d  { 0%,100% { transform: translateX(calc(var(--u) * var(--rs, 1) * 18)); } 50% { transform: translateX(calc(var(--u) * var(--rs, 1) * 8));  } }
+        @keyframes br-h  { 0%,100% { transform: translateX(calc(var(--u) * var(--rs, 1) * 11)); } 50% { transform: translateX(calc(var(--u) * var(--rs, 1) * 25)); } }
+        @keyframes br-mi { 0%,100% { transform: translateX(calc(var(--u) * var(--rs, 1) * 28)); } 50% { transform: translateX(calc(var(--u) * var(--rs, 1) * 14)); } }
+        @keyframes br-s  { 0%,100% { transform: translateX(calc(var(--u) * var(--rs, 1) * 17)); } 50% { transform: translateX(calc(var(--u) * var(--rs, 1) * 33)); } }
+
+        /* start at -90deg so 0 / 12 sits at the TOP, like a real dial */
+        @keyframes spin {
+            from { transform: rotate(-90deg); }
+            to   { transform: rotate(270deg); }
+        }
+        @media (prefers-reduced-motion: reduce) { .orbit, .arm { animation: none; } }
+        /* nothing to look at in a background tab — stop burning frames */
+        :root.paused .orbit, :root.paused .arm { animation-play-state: paused; }
+
+        /* ---- Film grain --------------------------------------------------- */
+        .grain {
+            position: fixed; inset: 0;
+            z-index: 5;
+            pointer-events: none;
+            opacity: var(--grain);
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+        }
+
+        /* ---- Content ------------------------------------------------------ */
+        .main-content {
+            position: relative;
+            z-index: 10;
+            width: 100vw; height: 100vh;
+            padding: clamp(1rem, 3vh, 2rem);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            pointer-events: none;
+            text-shadow: 0 0 5px var(--halo), 0 0 11px var(--halo);
+        }
+
+        .top-info { display: flex; flex-direction: column; gap: 0.6rem; }
+        .title { line-height: 1.1; }
+        .description { max-width: 52ch; line-height: 1.5; opacity: 0.92; }
+
+        .bottom-info { display: flex; justify-content: space-between; align-items: flex-end; gap: 1.5rem; }
+        .links-group { display: flex; flex-direction: column; gap: 0.4rem; }
+        a, .contact, .toggle {
+            color: inherit; text-decoration: none;
+            pointer-events: auto; cursor: pointer;
+            background: none; border: 0; padding: 0;
+            font: inherit; letter-spacing: inherit; text-align: left;
+        }
+        a:hover, .contact:hover, .toggle:hover { text-decoration: underline; text-underline-offset: 0.25em; }
+
+        .clock-container { text-align: right; font-variant-numeric: tabular-nums; }
+        .clock-line { line-height: 1.4; }
+
+        .symbol { display: inline-block; margin: 0 0.5rem 0 0.1rem; line-height: 0; }
+        .symbol .ico {
+            width: 0.95em; height: 0.95em; display: none; vertical-align: -0.16em;
+            fill: none; stroke: currentColor; stroke-width: 1.9;
+            stroke-linecap: round; stroke-linejoin: round; overflow: visible;
+        }
+        :root[data-mode="day"]   .sun  { display: inline-block; }
+        :root[data-mode="night"] .moon { display: inline-block; }
+
+        .location { opacity: 0.72; }
+        .noselect { user-select: none; -webkit-user-select: none; }
+
+        /* ---- Info panel ---------------------------------------------------- */
+        .panel {
+            position: fixed;
+            left: 0; top: 0;
+            width: min(46ch, 92vw);
+            height: 100vh;
+            z-index: 20;
+            padding: clamp(1rem, 3vh, 2rem);
+            padding-right: clamp(1.5rem, 4vh, 2.5rem);
+            background: var(--panel);
+            border-right: 1px solid var(--rule);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            transform: translateX(-101%);
+            transition: transform 0.45s cubic-bezier(.4,0,.2,1);
+            pointer-events: auto;
+        }
+        .panel[data-open="true"] { transform: translateX(0); }
+
+        .panel h2 {
+            font: inherit;
+            margin: 0 0 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+        }
+        .panel p { margin: 0 0 0.7rem; line-height: 1.55; max-width: 44ch; }
+        .panel .sec { margin: 0 0 1.6rem; }
+        .panel .rule { border: 0; border-top: 1px solid var(--rule); margin: 0 0 1.4rem; }
+        .panel .row { display: flex; gap: 0.6rem; line-height: 1.55; margin: 0 0 0.35rem; }
+        .panel .row .k { opacity: 0.6; min-width: 8.5ch; }
+        .panel a { text-decoration: underline; text-underline-offset: 0.25em; }
+        .todo { opacity: 0.45; font-style: italic; }
+
+        .panel-close {
+            position: sticky; top: 0;
+            float: right;
+            margin: -0.2rem 0 0 1rem;
+        }
+
+        /* ---- Test mode (Konami) -------------------------------------------- */
+        .test {
+            position: fixed;
+            right: 0; top: 0;
+            width: min(34ch, 92vw);
+            max-height: 100vh;
+            overflow-y: auto;
+            z-index: 30;
+            padding: clamp(1rem, 3vh, 1.6rem);
+            background: var(--panel);
+            border-left: 1px solid var(--rule);
+            transform: translateX(101%);
+            transition: transform 0.35s cubic-bezier(.4,0,.2,1);
+            pointer-events: auto;
+        }
+        .test[data-open="true"] { transform: translateX(0); }
+
+        .test h2 {
+            font: inherit;
+            margin: 0 0 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+        }
+        .test .stamp {
+            font-variant-numeric: tabular-nums;
+            margin: 0 0 1rem;
+            padding-bottom: 0.8rem;
+            border-bottom: 1px solid var(--rule);
+        }
+        .test .fld { margin: 0 0 0.75rem; }
+        .test .lbl {
+            display: flex; justify-content: space-between;
+            margin: 0 0 0.25rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .test .lbl span:first-child { opacity: 0.6; }
+        .test input[type=range] {
+            -webkit-appearance: none; appearance: none;
+            width: 100%; height: 1px;
+            background: var(--rule);
+            outline: none; margin: 0.45rem 0;
+        }
+        .test input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 11px; height: 11px; border-radius: 50%;
+            background: var(--ink); cursor: pointer;
+        }
+        .test input[type=range]::-moz-range-thumb {
+            width: 11px; height: 11px; border: 0; border-radius: 50%;
+            background: var(--ink); cursor: pointer;
+        }
+        .test .acts {
+            display: flex; gap: 1.2rem;
+            margin-top: 1.1rem; padding-top: 0.9rem;
+            border-top: 1px solid var(--rule);
+        }
+        .test .hint { opacity: 0.55; line-height: 1.5; margin: 0.9rem 0 0; }
+        .test .modes {
+            margin-top: 1.1rem; padding-top: 0.9rem;
+            border-top: 1px solid var(--rule);
+            display: flex; flex-wrap: wrap; gap: 1rem;
+        }
+        .test .modes .lbl { width: 100%; margin-bottom: 0.15rem; }
+        .test .mode-btn[data-on="true"]  { text-decoration: underline; text-underline-offset: 0.25em; }
+        .test .mode-btn[data-on="false"] { opacity: 0.5; }
+
+        /* instant response while scrubbing */
+        .stage.scrub .ball { transition: none; }
+    </style>
+</head>
+<body>
+
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <filter id="goo" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+                <feGaussianBlur id="goo-blur" in="SourceGraphic" stdDeviation="14" result="blur"/>
+                <feColorMatrix in="blur" type="matrix"
+                    values="1 0 0 0 0
+                            0 1 0 0 0
+                            0 0 1 0 0
+                            0 0 0 20 -9" result="goo"/>
+                <feBlend in="SourceGraphic" in2="goo"/>
+            </filter>
+        </defs>
+    </svg>
+
+    <div class="stage" id="stage" aria-hidden="true">
+        <div class="ball core"></div>
+        <!-- orbiting bodies assembled by build() so the nesting can be
+             swapped live between rings / hybrid / planetary -->
+    </div>
+
+    <div class="grain" aria-hidden="true"></div>
+
+    <!-- ===================== INFO PANEL =====================
+         Clock explanation + practice. Formation, exhibitions,
+         tools and collaborations were empty scaffolding and are
+         out; add them back when there is real content.
+         ====================================================== -->
+    <aside class="panel" id="panel" data-open="false" aria-hidden="true">
+        <button class="toggle panel-close" id="panel-close" type="button">Close</button>
+
+        <div class="sec">
+            <h2>What this is</h2>
+            <p>This page is a clock. The mass in the middle is the current year, scaled so that 2100 would fill a sixth of the screen. It grows a little every year.</p>
+            <p>Around it, five bodies, one for each field of the timestamp: month, day, hour, minute, second. The size of each one comes from its current value, and each turns at its own rate.</p>
+            <p>Their orbits also expand and contract, on periods that do not divide into each other. So the bodies keep meeting, merging and separating, and the figure never repeats.</p>
+            <p>What you see is the exact second you arrived, read in your own timezone. Two people never open the same drawing.</p>
+        </div>
+
+        <hr class="rule">
+
+        <div class="sec">
+            <h2>Practice</h2>
+            <p>Interaction design, interface development and digital innovation research. Physical and digital interfaces, human-computer interaction, web technologies, creative coding, algorithmic techniques and digital installations.</p>
+            <div class="row"><span class="k">Based in</span><span>Lausanne, Switzerland</span></div>
+            <div class="row"><span class="k">Now</span><span>Senior Digital Experience Designer at <a href="https://horde.ch/" target="_blank" rel="noopener">Hørde</a></span></div>
+        </div>
+
+    </aside>
+
+    <!-- ===== TEST MODE — hidden; Konami code reveals it ===== -->
+    <aside class="test" id="test" data-open="false" aria-hidden="true">
+        <h2>Test mode</h2>
+        <div class="stamp" id="test-stamp">----.--.-- --:--:--</div>
+
+        <div class="fld">
+            <div class="lbl"><span>Year</span><span id="v-y">2026</span></div>
+            <input type="range" id="r-y" min="1970" max="2100" step="1" value="2026">
+        </div>
+        <div class="fld">
+            <div class="lbl"><span>Month</span><span id="v-mo">01</span></div>
+            <input type="range" id="r-mo" min="1" max="12" step="1" value="1">
+        </div>
+        <div class="fld">
+            <div class="lbl"><span>Day</span><span id="v-d">01</span></div>
+            <input type="range" id="r-d" min="1" max="31" step="1" value="1">
+        </div>
+        <div class="fld">
+            <div class="lbl"><span>Hour</span><span id="v-h">00</span></div>
+            <input type="range" id="r-h" min="0" max="23" step="1" value="0">
+        </div>
+        <div class="fld">
+            <div class="lbl"><span>Minute</span><span id="v-mi">00</span></div>
+            <input type="range" id="r-mi" min="0" max="59" step="1" value="0">
+        </div>
+        <div class="fld">
+            <div class="lbl"><span>Second</span><span id="v-s">00</span></div>
+            <input type="range" id="r-s" min="0" max="59" step="1" value="0">
+        </div>
+
+        <div class="modes">
+            <div class="lbl"><span>Orbit mode</span><span id="v-mode">rings</span></div>
+            <button class="toggle mode-btn" data-mode="rings" type="button">Rings</button>
+            <button class="toggle mode-btn" data-mode="hybrid" type="button">Hybrid</button>
+            <button class="toggle mode-btn" data-mode="planetary" type="button">Planetary</button>
+        </div>
+
+        <div class="acts">
+            <button class="toggle" id="test-live" type="button">Back to live</button>
+            <button class="toggle" id="test-close" type="button">Close</button>
+        </div>
+
+        <p class="hint">Day range follows the month. Theme flips at 07:00 and 20:00. Rings keeps a true dial; planetary trades it for epicyclic paths.</p>
+    </aside>
+
+    <main class="main-content">
+        <div class="top-info">
+            <div class="title noselect">Ignacio Perez</div>
+            <div class="description">
+                Interaction systems, design and code.
+            </div>
+        </div>
+
+        <div class="bottom-info">
+            <nav class="links-group">
+                <button class="toggle" id="panel-open" type="button" aria-controls="panel" aria-expanded="false">Info</button>
+                <span class="contact" id="contact-link" role="link" tabindex="0">Contact</span>
+                <a href="https://www.instagram.com/_inperez/" target="_blank" rel="noopener">Instagram</a>
+                <a href="https://www.linkedin.com/in/inperez/" target="_blank" rel="noopener">LinkedIn</a>
+                <a href="https://github.com/inperez" target="_blank" rel="noopener">Github</a>
+                <a href="https://www.creativeapplications.net/people/ignacio-perez/" target="_blank" rel="noopener">Creative Applications</a>
+            </nav>
+
+            <div class="clock-container noselect">
+                <div class="datyDate clock-line">----.--.--</div>
+                <div class="clock-line">
+                    <span class="symbol" aria-hidden="true">
+                        <svg class="ico sun" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="4.3"/>
+                            <line x1="12" y1="1.6" x2="12" y2="4"/>
+                            <line x1="12" y1="20" x2="12" y2="22.4"/>
+                            <line x1="1.6" y1="12" x2="4" y2="12"/>
+                            <line x1="20" y1="12" x2="22.4" y2="12"/>
+                            <line x1="4.6" y1="4.6" x2="6.3" y2="6.3"/>
+                            <line x1="17.7" y1="17.7" x2="19.4" y2="19.4"/>
+                            <line x1="4.6" y1="19.4" x2="6.3" y2="17.7"/>
+                            <line x1="17.7" y1="6.3" x2="19.4" y2="4.6"/>
+                        </svg>
+                        <svg class="ico moon" viewBox="0 0 24 24">
+                            <path d="M20.5 14.8A8 8 0 1 1 9.2 3.5 6.3 6.3 0 0 0 20.5 14.8Z"/>
+                        </svg>
+                    </span><span class="clockyClock">00:00:00</span>
+                </div>
+                <div class="location clock-line" id="tz">&mdash;</div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function startClock() {
+            const html    = document.documentElement;
+            const S       = html.style;
+            const dateEl  = document.querySelector('.datyDate');
+            const clockEl = document.querySelector('.clockyClock');
+            const pad = n => String(n).padStart(2, '0');
+            let forced = null;                 /* setMode('day'|'night'|'auto') */
+
+            /* test mode: when sim is set, the whole page reads that instant */
+            let sim = null;
+            const getNow = () => (sim ? new Date(sim) : new Date());
+
+            /* =============================================================
+               GLOBAL SCALE — circles, no stretch.
+               FILL is the master dial: how hard the system takes the screen.
+               The blend is width-leaning so wide monitors are filled, and
+               the figure is meant to bleed off the top and bottom.
+               ============================================================= */
+            const FILL   = 1.15;    /* 1.0 = contained, 1.3 = very large */
+            const W_BIAS = 0.62;    /* 1 = width only, 0 = height only   */
+            const EXTENT = 42;      /* max radius(33) + max ball radius(9), units */
+
+            let U = 10;            /* current unit in px, shared with sizes() */
+
+            function setUnit() {
+                const w = window.innerWidth, h = window.innerHeight;
+                const small = w < 640 ? 0.82 : 1;          /* ease off on phones */
+                const blend = W_BIAS * w + (1 - W_BIAS) * h;
+                U = (blend / (EXTENT * 2)) * FILL * small;
+                S.setProperty('--u', U.toFixed(3) + 'px');
+
+                const b = document.getElementById('goo-blur');
+                if (b) b.setAttribute('stdDeviation', Math.max(5, (U * 1.5).toFixed(1)));
+            }
+
+            /* ---- SIZE MAP — exaggerated: a low value is still a big mass -- */
+            const BOOST = 1.0;
+            /* [base, span] in units — size = base + span * (value / max).
+               One ladder for every body so nothing runs away with the
+               composition. Month has the widest span: it is the dominant
+               mass, not a different order of magnitude.                  */
+            const SZ = {
+                mo: [12.0, 10.0],   /* 12 -> 22  dominant */
+                d:  [ 9.0,  7.0],   /*  9 -> 16           */
+                h:  [ 8.0,  6.0],   /*  8 -> 14           */
+                mi: [ 7.0,  5.0],   /*  7 -> 12           */
+                s:  [ 6.0,  4.5]    /*  6 -> 10.5 lightest */
+            };
+            const YEAR_FULL = 2100;
+            const UNIT = 100 / 6;
+            const BASE = 20;                    /* the fixed ball diameter, units */
+
+            const units = (k, v, max) => (SZ[k][0] + SZ[k][1] * (v / max)) * BOOST;
+            const put = (name, u) => S.setProperty(name, (u / BASE).toFixed(4));
+
+            function sizes(now) {
+                const yr = now.getFullYear();
+                const mo = now.getMonth() + 1, d = now.getDate();
+                const h  = now.getHours(), mi = now.getMinutes(), s = now.getSeconds();
+                const dim = new Date(yr, mo, 0).getDate();
+
+                put('--k-y',  (yr / YEAR_FULL) * UNIT * BOOST);
+                put('--k-mo', units('mo', mo, 12));
+                put('--k-d',  units('d',  d,  dim));
+                put('--k-h',  units('h',  h,  23));
+                put('--k-mi', units('mi', mi, 59));
+                put('--k-s',  units('s',  s,  59));
+            }
+
+            function tick() {
+                const now = getNow();
+                dateEl.textContent  = now.getFullYear() + '.' + pad(now.getMonth() + 1) + '.' + pad(now.getDate());
+                clockEl.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+                const hr = now.getHours();
+                html.dataset.mode = forced || ((hr >= 7 && hr <= 19) ? 'day' : 'night');
+                sizes(now);
+            }
+
+            setUnit();
+            tick();
+            setInterval(tick, 1000);
+
+            let rz;
+            window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { setUnit(); tick(); }, 120); });
+
+            window.setMode = function (m) {
+                forced = (m === 'day' || m === 'night') ? m : null;
+                tick();
+                return forced || 'auto';
+            };
+
+            document.addEventListener('visibilitychange', () => {
+                html.classList.toggle('paused', document.hidden);
+            });
+
+            /* ---------------------------------------------------------------
+               HOUR_12 : hour body completes one turn every 12h, like a dial.
+                         false = 24h turn (0 and 24 at the top, 12 at bottom).
+               LIVELY  : false = TRUE clock rates, so every body always points
+                         at its own value and the dial stays readable. true =
+                         faster display spin, which looks busier but means the
+                         angles stop matching the time seconds after load.
+                         Motion does not depend on this: the breathing orbits
+                         (37-131s) keep the figure moving either way.
+               --------------------------------------------------------------- */
+            const HOUR_12 = true;
+            const LIVELY  = false;
+            const VIS = { mo: 900, d: 600, h: 420, mi: 240, s: 60 };
+
+            /* =============================================================
+               ORBIT MODE — who pivots on whom.
+               rings     : every body pivots on the CENTRE (concentric).
+                           Angles read as a true dial.
+               hybrid    : month/day/hour on the centre; minute pivots on
+                           the hour, second on the minute. Slow hands stay
+                           readable, the fast pair genuinely chase.
+               planetary : full chain month->day->hour->minute->second.
+                           Epicyclic paths, no readable dial.
+               ds = radius scale by depth, keeping accumulated reach inside
+               the filter region.
+               ============================================================= */
+            const MODES = {
+                rings:     { up: { mo: null, d: null, h: null, mi: null, s: null },
+                             ds: [1],                        box: 80 },
+                hybrid:    { up: { mo: null, d: null, h: null, mi: 'h',  s: 'mi' },
+                             ds: [1, 0.42, 0.25],            box: 104 },
+                planetary: { up: { mo: null, d: 'mo', h: 'd',  mi: 'h',  s: 'mi' },
+                             ds: [1, 0.50, 0.34, 0.26, 0.20], box: 104 }
+            };
+            const KEYS = ['mo', 'd', 'h', 'mi', 's'];
+            let mode = 'rings';
+
+            function build(next) {
+                mode = MODES[next] ? next : 'rings';
+                const cfg = MODES[mode];
+                const stage = document.getElementById('stage');
+                stage.style.setProperty('--stage', String(cfg.box));
+                stage.querySelectorAll('.orbit').forEach(n => n.remove());
+
+                const arms = {};
+                const depth = k => { let d = 0, p = cfg.up[k]; while (p) { d++; p = cfg.up[p]; } return d; };
+
+                KEYS.forEach(k => {
+                    const orbit = document.createElement('div');
+                    orbit.className = 'orbit orbit-' + k;
+
+                    const arm = document.createElement('div');
+                    arm.className = 'arm arm-' + k;
+                    arm.style.setProperty('--rs', String(cfg.ds[Math.min(depth(k), cfg.ds.length - 1)]));
+
+                    const ball = document.createElement('div');
+                    ball.className = 'ball b-' + k;
+
+                    arm.appendChild(ball);
+                    orbit.appendChild(arm);
+                    arms[k] = arm;
+
+                    const parent = cfg.up[k];
+                    (parent ? arms[parent] : stage).appendChild(orbit);
+                });
+
+                tick();
+                phase();
+                return mode;
+            }
+
+            window.setOrbit = next => build(next);
+            window.getOrbit = () => mode;
+
+            function phase() {
+                const now = getNow();
+                const yr = now.getFullYear(), mo = now.getMonth();
+                const startYear  = new Date(yr, 0, 1);
+                const startMonth = new Date(yr, mo, 1);
+                const startDay   = new Date(yr, mo, now.getDate());
+
+                const TRUE = {
+                    mo: (new Date(yr + 1, 0, 1) - startYear)   / 1000,
+                    d:  (new Date(yr, mo + 1, 1) - startMonth) / 1000,
+                    h:  HOUR_12 ? 43200 : 86400,   /* 12h dial like a real clock */
+                    mi: 3600,
+                    s:  60
+                };
+                const s  = now.getSeconds() + now.getMilliseconds() / 1000;
+                const EL = {
+                    mo: (now - startYear)  / 1000,
+                    d:  (now - startMonth) / 1000,
+                    h:  HOUR_12
+                          ? (now.getHours() % 12) * 3600 + now.getMinutes() * 60 + s
+                          : (now - startDay) / 1000,
+                    mi: now.getMinutes() * 60 + s,
+                    s:  s
+                };
+
+                ['mo', 'd', 'h', 'mi', 's'].forEach(k => {
+                    const period = LIVELY ? VIS[k] : TRUE[k];
+                    const frac   = (EL[k] % TRUE[k]) / TRUE[k];
+                    S.setProperty('--p-' + k, period + 's');
+                    S.setProperty('--d-' + k, '-' + (frac * period).toFixed(3) + 's');
+                });
+            }
+
+            /* everything above is declared now, so the stage can be built.
+               build() calls tick() and phase() itself.                    */
+            build('rings');
+
+            /* exposed for the test panel */
+            window.__clock = {
+                setSim(date) { sim = date; tick(); phase(); },
+                clearSim()   { sim = null; tick(); phase(); },
+                isSim()      { return !!sim; }
+            };
+        })();
+
+        /* ---- Info panel toggle (isolated) --------------------------------- */
+        try {
+            const panel = document.getElementById('panel');
+            const open  = document.getElementById('panel-open');
+            const close = document.getElementById('panel-close');
+
+            function show(state) {
+                panel.dataset.open = state ? 'true' : 'false';
+                panel.setAttribute('aria-hidden', state ? 'false' : 'true');
+                open.setAttribute('aria-expanded', state ? 'true' : 'false');
+                if (state) close.focus(); else open.focus();
+            }
+            open.addEventListener('click', () => show(true));
+            close.addEventListener('click', () => show(false));
+            window.addEventListener('keydown', e => {
+                if (e.key === 'Escape' && panel.dataset.open === 'true') show(false);
+            });
+        } catch (e) {}
+
+        try {
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+            let offset = '';
+            const parts = new Intl.DateTimeFormat('en-US', { timeZoneName: 'shortOffset' })
+                .formatToParts(new Date());
+            const tzPart = parts.find(p => p.type === 'timeZoneName');
+            if (tzPart) offset = tzPart.value;
+            const city = zone ? zone.split('/').pop().replace(/_/g, ' ') : 'Local';
+            document.getElementById('tz').textContent = offset ? city + ' \u00b7 ' + offset : city;
+        } catch (e) { document.getElementById('tz').textContent = 'Local'; }
+
+        /* ---- Test mode: Konami code reveals the date scrubber -------------- */
+        try {
+            const panel = document.getElementById('test');
+            const stage = document.querySelector('.stage');
+            const stamp = document.getElementById('test-stamp');
+            const pad2  = n => String(n).padStart(2, '0');
+
+            const R = {
+                y:  document.getElementById('r-y'),  mo: document.getElementById('r-mo'),
+                d:  document.getElementById('r-d'),  h:  document.getElementById('r-h'),
+                mi: document.getElementById('r-mi'), s:  document.getElementById('r-s')
+            };
+            const V = {
+                y:  document.getElementById('v-y'),  mo: document.getElementById('v-mo'),
+                d:  document.getElementById('v-d'),  h:  document.getElementById('v-h'),
+                mi: document.getElementById('v-mi'), s:  document.getElementById('v-s')
+            };
+
+            function seed() {
+                const n = new Date();
+                R.y.value = n.getFullYear(); R.mo.value = n.getMonth() + 1;
+                R.d.value = n.getDate();     R.h.value  = n.getHours();
+                R.mi.value = n.getMinutes(); R.s.value  = n.getSeconds();
+            }
+
+            function apply() {
+                const y = +R.y.value, mo = +R.mo.value;
+                /* clamp the day slider to the real length of the month */
+                const dim = new Date(y, mo, 0).getDate();
+                R.d.max = dim;
+                if (+R.d.value > dim) R.d.value = dim;
+
+                const d = +R.d.value, h = +R.h.value, mi = +R.mi.value, s = +R.s.value;
+
+                V.y.textContent  = y;
+                V.mo.textContent = pad2(mo);
+                V.d.textContent  = pad2(d) + ' / ' + dim;
+                V.h.textContent  = pad2(h);
+                V.mi.textContent = pad2(mi);
+                V.s.textContent  = pad2(s);
+                stamp.textContent = y + '.' + pad2(mo) + '.' + pad2(d) + '  ' +
+                                    pad2(h) + ':' + pad2(mi) + ':' + pad2(s);
+
+                window.__clock.setSim(new Date(y, mo - 1, d, h, mi, s));
+            }
+
+            Object.values(R).forEach(el => {
+                el.addEventListener('input', () => { stage.classList.add('scrub'); apply(); });
+                el.addEventListener('change', () => stage.classList.remove('scrub'));
+            });
+
+            function show(state) {
+                panel.dataset.open = state ? 'true' : 'false';
+                panel.setAttribute('aria-hidden', state ? 'false' : 'true');
+                if (state) { seed(); apply(); }
+            }
+
+            const modeBtns = [...document.querySelectorAll('.mode-btn')];
+            function paintModes(m) {
+                document.getElementById('v-mode').textContent = m;
+                modeBtns.forEach(b => b.dataset.on = String(b.dataset.mode === m));
+            }
+            modeBtns.forEach(b => b.addEventListener('click', () => paintModes(window.setOrbit(b.dataset.mode))));
+            paintModes(window.getOrbit());
+
+            document.getElementById('test-live').addEventListener('click', () => {
+                window.__clock.clearSim();
+                seed();
+                stamp.textContent = 'live';
+            });
+            document.getElementById('test-close').addEventListener('click', () => {
+                window.__clock.clearSim();
+                show(false);
+            });
+
+            /* up up down down left right left right B A */
+            const CODE = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown',
+                          'ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+            let step = 0;
+            window.addEventListener('keydown', e => {
+                const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+                step = (k === CODE[step]) ? step + 1 : (k === CODE[0] ? 1 : 0);
+                if (step === CODE.length) { step = 0; show(panel.dataset.open !== 'true'); }
+                if (e.key === 'Escape' && panel.dataset.open === 'true') {
+                    window.__clock.clearSim();
+                    show(false);
+                }
+            });
+        } catch (e) {}
+
+        try {
+            const usr = atob('aGk='), dom = atob('aWduYWNpb3BlcmV6LmluZm8=');
+            const reach = () => { window.location.href = 'mailto:' + usr + '@' + dom; };
+            const link = document.getElementById('contact-link');
+            link.addEventListener('click', reach);
+            link.addEventListener('keydown', e => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); reach(); }
+            });
+        } catch (e) {}
+    </script>
+</body>
+</html>
